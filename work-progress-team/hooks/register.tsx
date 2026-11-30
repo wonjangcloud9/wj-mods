@@ -38,6 +38,7 @@ const guided = atom({ plugin: 'work-progress-team', key: 'guided' } as const, nu
 const published = atom({ plugin: 'work-progress-team', key: 'live' } as const, null)
 const notes = atom({ plugin: 'work-progress-team', key: 'activity' } as const, null)
 const asked = atom({ plugin: 'work-progress-team', key: 'asked' } as const, null)
+const doneOpen = atom({ plugin: 'work-progress-team', key: 'doneOpen' } as const, null)
 
 const PANE = 'work-progress'
 const PANE_TITLE = '업무 진행도'
@@ -282,8 +283,9 @@ export const register: Register = on => {
 
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
     const els = $.ui.resolve(e)
-    const [current, open] = await Promise.all([read($, board), read($, expanded)])
-    return drawPane(els, current, open, e.props.bodyColumns, {
+    const [current, open, isDoneOpen] = await Promise.all([read($, board), read($, expanded), read($, doneOpen)])
+    return drawPane(els, current, open, isDoneOpen === true, e.props.bodyColumns, {
+      onToggleDone: () => void update($, doneOpen, prev => !prev),
       onToggle: id => void update($, expanded, prev => (prev === id ? null : id)),
       onExpand: key => void update($, expanded, () => key),
       onArchive: id => void archive($, id),

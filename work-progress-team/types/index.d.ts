@@ -117,6 +117,8 @@ declare module 'claude-code' {
       activity: Record<string, Activity> | null
       // 비슷한 진행 중 업무가 있다고 한 번 되물은 새 work_id. 같은 id 로 다시 보내면 새 업무로 받는다.
       asked: string[] | null
+      // 완료 칸을 펼쳤는지. 없으면 접혀 있다.
+      doneOpen: boolean | null
     }
   }
 }

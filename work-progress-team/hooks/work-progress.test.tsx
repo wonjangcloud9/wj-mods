@@ -378,9 +378,13 @@ test('완료 업무는 구분선 아래 맨 끝에 모은다', async ($, on) => 
     requestId: 'work-progress',
     props: { title: '업무 진행도', isFocused: false, bodyColumns: 40, placement: 'dock', scroll: { offset: 0, bodyRows: 30 }, view: {} },
   })
+  expect(await ui.find({ type: 'Text', text: divider('▸ ✓ 오늘 완료 1', 40) })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /끝난 일/ })).toBeUndefined()
+
+  await ui.press({ key: 'toggle-group-done' })
   const frame = await ui.find({ type: 'Box' })
   const text = frame?.text ?? ''
-  expect(await ui.find({ type: 'Text', text: divider('✓ 오늘 완료 1', 40) })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: divider('▾ ✓ 오늘 완료 1', 40) })).toBeDefined()
   expect(text.indexOf('하는 일')).toBeLessThan(text.indexOf('오늘 완료 1 ─'))
   expect(text.indexOf('오늘 완료 1 ─')).toBeLessThan(text.indexOf('끝난 일'))
   await ui.unmount()
@@ -399,6 +403,7 @@ test('완료 업무는 제목 한 줄로 접혀 있다가, 누른 업무만 단�
     requestId: 'work-progress',
     props: { title: '업무 진행도', isFocused: true, bodyColumns: 100, placement: 'dock', scroll: { offset: 0, bodyRows: 30 }, view: {} },
   })
+  await ui.press({ key: 'toggle-group-done' })
   expect(await ui.find({ type: 'Text', text: '▸ 끝난 일 · 1시간 전' })).toBeDefined()
   expect(await ui.find({ type: 'Text', text: '▸ 또 끝난 일 · 2시간 전' })).toBeDefined()
   expect(await ui.find({ type: 'Text', text: /1\/2/ })).toBeUndefined()
@@ -410,6 +415,9 @@ test('완료 업무는 제목 한 줄로 접혀 있다가, 누른 업무만 단�
 
   await ui.press({ key: 'toggle-a' })
   expect(await ui.find({ type: 'Text', text: /abc123/ })).toBeUndefined()
+
+  await ui.press({ key: 'toggle-group-done' })
+  expect(await ui.find({ type: 'Text', text: /끝난 일/ })).toBeUndefined()
   await ui.unmount()
 })
 
@@ -427,6 +435,7 @@ test('끝난 서브에이전트는 한 줄로 묶였다가 부모 업무를 펼�
     requestId: 'work-progress',
     props: { title: '업무 진행도', isFocused: true, bodyColumns: 100, placement: 'dock', scroll: { offset: 0, bodyRows: 30 }, view: {} },
   })
+  await ui.press({ key: 'toggle-group-done' })
   expect(await ui.find({ type: 'Text', text: '▸ 검색 기능 명세 · 서브 2 · 1시간 전' })).toBeDefined()
   expect(await ui.find({ type: 'Text', text: /UI 라이브러리 조사/ })).toBeUndefined()
 

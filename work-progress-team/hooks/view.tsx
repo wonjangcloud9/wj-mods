@@ -172,6 +172,20 @@ function drawHeader(els: Els, phase: Phase, count: number, columns: number) {
   return drawRule(els, phase, phaseCount(phase, count, densityOf(columns)), PHASE_COLOR[phase], columns)
 }
 
+// 완료 칸은 기본으로 머리줄만 보인다. 머리줄을 누르면 칸 전체를 펼치고, 다시 누르면 접는다.
+function drawDoneGroup(els: Els, rows: WorkRow[], isOpen: boolean, columns: number, draw: (row: WorkRow) => ReturnType<typeof drawRow>, onToggle: () => void) {
+  const { Box, Button } = els
+  const mark = isOpen ? MARK.open : MARK.closed
+  return (
+    <Box flexDirection="column" key="group-done">
+      <Button key="toggle-group-done" plain onPress={onToggle}>
+        {drawRule(els, 'done', `${mark} ${phaseCount('done', rows.length, densityOf(columns))}`, PHASE_COLOR.done, columns)}
+      </Button>
+      {isOpen ? rows.map(draw) : ''}
+    </Box>
+  )
+}
+
 // 서브에이전트가 완료로 닫지 않고 끝난 기록. 부모 업무를 접어 두어도 보인다.
 function drawUnclosed(els: Els, unclosed: ChildRow[]) {
   const { Text } = els
@@ -396,6 +410,8 @@ type RowActions = {
   onCloseLater: (id: string, status: Exclude<LaterStatus, 'open'>) => void
   // 펼칠 줄을 바로 정한다. 나중에 할 일은 주제 아래에 한 번 더 펼치므로 접을 때 주제로 돌아간다.
   onExpand: (key: string | null) => void
+  // 완료 칸 전체를 펼치거나 접는다.
+  onToggleDone: () => void
 }
 
 // 완료·남은 일·오래 멈춤 칸의 업무는 제목 한 줄로 접는다. 남은 일과 닫히지 않은 서브 기록은 접어도 보인다.
@@ -621,7 +637,15 @@ function drawRepoHeader(els: Els, repo: string, isHere: boolean, part: Board, co
 }
 
 // 할 일이 남은 칸을 위에, 접어 두는 칸을 아래에 둔다. 칸마다 이름과 개수를 적은 선을 긋는다.
-function drawSection(els: Els, board: Board, expanded: string | null, columns: number, actions: RowActions, isSplit: boolean) {
+function drawSection(
+  els: Els,
+  board: Board,
+  expanded: string | null,
+  isDoneOpen: boolean,
+  columns: number,
+  actions: RowActions,
+  isSplit: boolean,
+) {
   const { Box, Text } = els
   const density = densityOf(columns)
   const draw = (row: WorkRow) => drawRow(els, row, expanded === row.work.id, board.at, board.offsetMin, columns, actions)
@@ -644,18 +668,29 @@ function drawSection(els: Els, board: Board, expanded: string | null, columns: n
       ))}
       {untracked && density !== 'tiny' ? <Text color={SOFT} wrap="truncate-end">{`기록 없는 세션: ${untracked}`}</Text> : ''}
       {drawLater(els, board, expanded, columns, actions)}
-      {folded.map(({ phase, rows }) => (
-        <Box flexDirection="column" key={`group-${phase}`}>
-          {drawHeader(els, phase, rows.length, columns)}
-          {rows.map(draw)}
-        </Box>
-      ))}
+      {folded.map(({ phase, rows }) =>
+        phase === 'done' ? (
+          drawDoneGroup(els, rows, isDoneOpen, columns, draw, actions.onToggleDone)
+        ) : (
+          <Box flexDirection="column" key={`group-${phase}`}>
+            {drawHeader(els, phase, rows.length, columns)}
+            {rows.map(draw)}
+          </Box>
+        ),
+      )}
     </Box>
   )
 }
 
 // 모든 레포의 업무를 한 패널에 보이되, 레포가 둘 이상이면 레포마다 섹션을 나눈다. 이 세션의 레포가 맨 위다.
-export function drawPane(els: Els, board: Board | null, expanded: string | null, columns: number, actions: RowActions) {
+export function drawPane(
+  els: Els,
+  board: Board | null,
+  expanded: string | null,
+  isDoneOpen: boolean,
+  columns: number,
+  actions: RowActions,
+) {
   const { Box, Text } = els
   const density = densityOf(columns)
   if (!board || (board.rows.length === 0 && board.untracked.length === 0 && board.later.length === 0)) {
@@ -669,7 +704,7 @@ export function drawPane(els: Els, board: Board | null, expanded: string | null,
       {sections.map(({ repo, board: part }) => (
         <Box flexDirection="column" rowGap={1} key={`repo-${repo}`}>
           {isSplit ? drawRepoHeader(els, repo, repo === board.repo, part, columns) : ''}
-          {drawSection(els, part, expanded, columns, actions, isSplit)}
+          {drawSection(els, part, expanded, isDoneOpen, columns, actions, isSplit)}
         </Box>
       ))}
       {density === 'wide' ? <Text color={SOFT}>업무 줄을 누르면 단계 목록이 펼쳐져요.</Text> : ''}
