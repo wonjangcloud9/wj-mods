@@ -3,7 +3,7 @@ import type { EngineInterface, Register } from 'claude-code'
 
 import type { LaterItem, LaterStatus, Work } from '../types'
 
-import { readLater, readLive, readSessions, readWork, readWorks, writeLater, writeLive, writeWork } from './files'
+import { archiveOld, pruneLive, readLater, readLive, readSessions, readWork, readWorks, writeLater, writeLive, writeWork } from './files'
 import { LATER_TOOL_DESCRIPTION, LATER_TOOL_NAME, LATER_TOOL_SCHEMA, laterFromArgs, newLater, openLater, readLaterInput } from './later'
 import {
   TOOL_DESCRIPTION,
@@ -39,6 +39,7 @@ const published = atom({ plugin: 'work-progress-team', key: 'live' } as const, n
 const notes = atom({ plugin: 'work-progress-team', key: 'activity' } as const, null)
 const asked = atom({ plugin: 'work-progress-team', key: 'asked' } as const, null)
 const doneOpen = atom({ plugin: 'work-progress-team', key: 'doneOpen' } as const, null)
+const pruned = atom({ plugin: 'work-progress-team', key: 'livePrunedAt' } as const, null)
 
 const PANE = 'work-progress'
 const PANE_TITLE = '업무 진행도'
@@ -48,6 +49,7 @@ const TOOL = 'mcp__work-progress-team__report'
 const LATER_TOOL = new RegExp(`^mcp__work-progress-team__${LATER_TOOL_NAME}$`)
 const REFRESH_MS = 10_000
 const CLOCK_STEP_MS = 60_000
+const PRUNE_MS = 60_000
 
 function isRecordTool(tool: string): boolean {
   return tool === TOOL || LATER_TOOL.test(tool)
@@ -84,16 +86,23 @@ async function noteActivity($: EngineInterface, call: Record<string, unknown>): 
   await update($, notes, prev => ({ ...prev, [loop]: { text: line, at } }))
 }
 
+// 쌓이는 기록 정리는 1분에 한 번만 한다. 끝난 세션의 live 파일은 지우고, 오래된 완료 기록은 보관함으로 옮긴다.
+// 세션 목록을 못 읽었으면 실행 중인 세션의 live 파일까지 지울 수 있어 live 정리만 건너뛴다.
+async function housekeep($: EngineInterface, ids: Set<string>, works: Work[], later: LaterItem[], now: number): Promise<void> {
+  const last = await read($, pruned)
+  if (last !== null && now - last < PRUNE_MS) return
+  await update($, pruned, () => now)
+  if (ids.size > 0) await pruneLive($, new Set([...ids, await $.session.id()]), now).catch(() => 0)
+  await archiveOld($, works, later, now).catch(() => 0)
+}
+
 // 다른 세션의 기록은 파일로만 들어오므로 주기적으로 다시 읽는다. 내용이 같으면 시각이 1분 넘게 흘렀을 때만 다시 그린다.
 async function refresh($: EngineInterface): Promise<void> {
   await publishLive($).catch(() => undefined)
-  const [works, sessions, live, later, now] = await Promise.all([
-    readWorks($),
-    readSessions($).then(sessions => withRepos($, sessions)),
-    readLive($),
-    readLater($),
-    $.clock.now(),
-  ])
+  const sessions = await readSessions($).then(sessions => withRepos($, sessions))
+  const ids = new Set(sessions.map(session => session.sessionId))
+  const [works, live, later, now] = await Promise.all([readWorks($), readLive($, ids), readLater($), $.clock.now()])
+  await housekeep($, ids, works, later, now).catch(() => undefined)
   const next = { ...toBoard(works, sessions, now, live, offsetMin, later), ...(repo ? { repo } : {}) }
   await update($, board, prev => (prev && sameBoard(prev, next) && now - prev.at < CLOCK_STEP_MS ? prev : next))
 }

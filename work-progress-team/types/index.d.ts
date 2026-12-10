@@ -119,6 +119,8 @@ declare module 'claude-code' {
       asked: string[] | null
       // 완료 칸을 펼쳤는지. 없으면 접혀 있다.
       doneOpen: boolean | null
+      // 끝난 세션의 live 파일과 오래된 완료 기록을 마지막으로 정리한 시각(ms).
+      livePrunedAt: number | null
     }
   }
 }

@@ -40,7 +40,8 @@ export const agent = (id: string, description: string): LiveAgent => ({ id, desc
 export type Spawned = { id: string; description: string; status: AgentStatus }
 
 // host 의 now 는 지금 시각, offset 은 date +%z 가 내는 글자다. offset 이 null 이면 date 명령이 실패한다.
-export type Host = { now?: number; offset?: string | null }
+// mtimes 는 파일 경로별 마지막 수정 시각이다. 없으면 NOW 로 본다.
+export type Host = { now?: number; offset?: string | null; mtimes?: Record<string, number> }
 
 export function world(on: On, seed: Record<string, unknown> = {}, spawned: Spawned[] = [], host: Host = {}) {
   const files = new Map(Object.entries(seed).map(([path, value]) => [path, JSON.stringify(value)]))
@@ -59,11 +60,19 @@ export function world(on: On, seed: Record<string, unknown> = {}, spawned: Spawn
   on('command.register', (_, e) => ({ value: { command: e.name } }))
   on('prompt.submit', (_, e) => ({ text: e.text, context: e.context }))
   on('session.compact', () => ({ messages: [{ role: 'user' as const, text: '요약', toolUses: [] }] }))
+  // 바로 아래 파일과 폴더만 낸다. 더 깊은 경로는 첫 폴더 이름 하나로 묶는다.
   on('fs.list', (_, e) => {
     const prefix = `${e.path}/`
-    const names = [...files.keys()].filter(path => path.startsWith(prefix)).map(path => path.slice(prefix.length))
+    const rests = [...files.keys()].filter(path => path.startsWith(prefix)).map(path => path.slice(prefix.length))
+    const names = [...new Set(rests.map(rest => rest.split('/')[0] ?? rest))]
     return {
-      value: names.map(name => ({ name, kind: 'file' as const, size: 1, mtimeMs: NOW, isLink: false })),
+      value: names.map(name => ({
+        name,
+        kind: rests.includes(name) ? ('file' as const) : ('dir' as const),
+        size: 1,
+        mtimeMs: host.mtimes?.[`${prefix}${name}`] ?? NOW,
+        isLink: false,
+      })),
     }
   })
   on('fs.read', (_, e) => {
@@ -74,6 +83,17 @@ export function world(on: On, seed: Record<string, unknown> = {}, spawned: Spawn
     files.set(e.path, e.text)
     return { value: undefined }
   })
+  on('fs.rename', (_, e) => {
+    const text = files.get(e.from)
+    if (text === undefined) return { deny: 'missing' }
+    files.delete(e.from)
+    files.set(e.to, text)
+    return { value: undefined }
+  })
+  on('fs.remove', (_, e) => {
+    files.delete(e.path)
+    return { value: undefined }
+  })
   on('ui.render', { component: 'AbovePrompt' }, ($, e) => {
     const { Box } = $.ui.resolve(e)
     return <Box />
@@ -81,6 +101,7 @@ export function world(on: On, seed: Record<string, unknown> = {}, spawned: Spawn
   return {
     read: (path: string) => JSON.parse(files.get(path) ?? 'null') as Work | null,
     raw: (path: string) => JSON.parse(files.get(path) ?? 'null') as unknown,
+    has: (path: string) => files.has(path),
   }
 }
 
